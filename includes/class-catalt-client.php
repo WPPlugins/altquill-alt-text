@@ -68,6 +68,60 @@ class Catalt_Client {
 	}
 
 	/**
+	 * One-click free signup. Sends only the email the administrator confirmed and their acceptance of the terms.
+	 * Returns array( api_key, plan, limit ) or WP_Error with a message the administrator can act on.
+	 *
+	 * @param string $email    Account email.
+	 * @param array  $settings Plugin settings (service URL).
+	 * @return array|WP_Error
+	 */
+	public static function signup( $email, $settings ) {
+		$base_url = untrailingslashit( empty( $settings['service_url'] ) ? 'https://api.altquill.com' : $settings['service_url'] );
+		if ( ! self::is_secure_or_local( $base_url ) ) {
+			return new WP_Error( 'catalt_insecure_transport', __( 'Service URL must use HTTPS for remote endpoints. Plain HTTP is only permitted for local development.', 'altquill-alt-text' ) );
+		}
+		$response = wp_remote_post(
+			$base_url . '/v1/keys/plugin',
+			array(
+				'timeout'     => 20,
+				'redirection' => 0,
+				'headers'     => array(
+					'Content-Type'      => 'application/json',
+					'X-AltQuill-Client' => 'wordpress-plugin/' . CATALT_VERSION,
+				),
+				'body'        => wp_json_encode(
+					array(
+						'email'        => $email,
+						'accept_terms' => true,
+					)
+				),
+			)
+		);
+		$manual = __( 'You can also get a free key at altquill.com/get-key and paste it in Settings.', 'altquill-alt-text' );
+		if ( is_wp_error( $response ) ) {
+			/* translators: 1: error detail, 2: fallback instruction */
+			return new WP_Error( 'catalt_unreachable', sprintf( __( 'Could not reach the AltQuill service (%1$s). %2$s', 'altquill-alt-text' ), $response->get_error_message(), $manual ) );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( 201 === $code && is_array( $data ) && ! empty( $data['api_key'] ) && is_string( $data['api_key'] ) ) {
+			return $data;
+		}
+		$error    = is_array( $data ) && isset( $data['error'] ) ? (string) $data['error'] : '';
+		$messages = array(
+			'key_already_issued'   => __( 'This email already has an AltQuill key. Paste that key in Settings, or start free with a different email address.', 'altquill-alt-text' ),
+			'signup_rate_limited'  => __( 'Too many sign-ups from this network in the last hour. Please try again later.', 'altquill-alt-text' ) . ' ' . $manual,
+			'valid_email_required' => __( 'Please enter a valid email address.', 'altquill-alt-text' ),
+			'terms_required'       => __( 'Please tick the box to accept the Terms and Privacy policy.', 'altquill-alt-text' ),
+		);
+		if ( isset( $messages[ $error ] ) ) {
+			return new WP_Error( 'catalt_signup_' . $error, $messages[ $error ] );
+		}
+		/* translators: 1: HTTP status, 2: fallback instruction */
+		return new WP_Error( 'catalt_signup_failed', sprintf( __( 'Free sign-up is not available right now (HTTP %1$d). %2$s', 'altquill-alt-text' ), $code, $manual ) );
+	}
+
+	/**
 	 * Current month's usage for this site's key.
 	 *
 	 * @param array $settings Plugin settings.
@@ -164,7 +218,7 @@ class Catalt_Client {
 		while ( true ) {
 			$args = array(
 				'method'      => $method,
-				'timeout'     => 120,
+				'timeout'     => 100,
 				'redirection' => 0,
 				'headers'     => array(
 					'Authorization' => 'Bearer ' . $settings['api_key'],
@@ -176,7 +230,11 @@ class Catalt_Client {
 			}
 			$response = wp_remote_request( $url, $args );
 			if ( is_wp_error( $response ) ) {
-				return $response;
+				return new WP_Error(
+					'catalt_unreachable',
+					/* translators: %s: error detail from WordPress HTTP */
+					sprintf( __( 'Could not reach the AltQuill service: %s. It will be tried again next time.', 'altquill-alt-text' ), $response->get_error_message() )
+				);
 			}
 			$code = (int) wp_remote_retrieve_response_code( $response );
 
@@ -223,9 +281,13 @@ class Catalt_Client {
 		}
 		if ( 200 !== $code ) {
 			$messages = array(
-				401 => __( 'The API key was not accepted.', 'altquill-alt-text' ),
+				401 => __( 'The API key was not accepted. Check it in Settings > AltQuill Alt Text.', 'altquill-alt-text' ),
 				402 => __( 'This month\'s image allowance is used up. Generation is paused and nothing was charged.', 'altquill-alt-text' ),
-				429 => __( 'Too many requests; it will retry later.', 'altquill-alt-text' ),
+				413 => __( 'This image is too large to send.', 'altquill-alt-text' ),
+				415 => __( 'This file type cannot be read as an image (JPEG, PNG, GIF or WebP are supported).', 'altquill-alt-text' ),
+				429 => __( 'Too many requests at once; it will be tried again shortly.', 'altquill-alt-text' ),
+				502 => __( 'The service could not write a suggestion for this image. It will be tried again next time.', 'altquill-alt-text' ),
+				503 => __( 'The service is busy right now. It will be tried again shortly.', 'altquill-alt-text' ),
 			);
 			$msg = isset( $messages[ $code ] ) ? $messages[ $code ] : sprintf(
 				/* translators: %d: HTTP status code */

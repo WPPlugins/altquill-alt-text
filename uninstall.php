@@ -15,3 +15,4 @@ foreach ( array( '_catalt_suggestion', '_catalt_status', '_catalt_error', '_cata
 	delete_post_meta_by_key( $catalt_key );
 }
 wp_unschedule_hook( 'catalt_generate' ); // all queued events, whatever their args
+delete_metadata( 'user', 0, 'catalt_setup_notice_dismissed', '', true );

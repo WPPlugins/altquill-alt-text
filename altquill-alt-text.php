@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name:       AltQuill Alt Text
- * Description:       Generates alt text for product and media images from the image plus the product name and attributes. Holds suggestions for your approval by default.
- * Version:           0.1.0
+ * Plugin Name:       AltQuill – AI Alt Text Generator for WooCommerce & Image SEO
+ * Description:       AI alt text for WooCommerce product and media images: fill missing alt text in bulk, review and approve every suggestion. Free for 25 images a month.
+ * Version:           0.2.0
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            M&M Consulting Firm LLC
@@ -21,7 +21,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CATALT_VERSION', '0.1.0' );
+define( 'CATALT_VERSION', '0.2.0' );
+define( 'CATALT_FILE', __FILE__ );
 define( 'CATALT_DIR', plugin_dir_path( __FILE__ ) );
 
 require_once CATALT_DIR . 'includes/class-catalt-client.php';

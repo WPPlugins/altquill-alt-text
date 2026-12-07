@@ -1,0 +1,10 @@
+.catalt-card { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 4px 20px 12px; margin: 16px 0; max-width: 960px; }
+.catalt-start { border-left: 4px solid #2271b1; }
+.catalt-status { font-weight: 600; min-height: 1.5em; }
+.catalt-status.catalt-error { color: #b32d2e; }
+.catalt-table .catalt-thumb { width: 110px; }
+.catalt-table .catalt-thumb img { display: block; max-width: 80px; height: auto; }
+.catalt-table .catalt-decide { width: 170px; white-space: nowrap; }
+.catalt-table td input.large-text { margin-top: 4px; }
+.catalt-failed li { color: #50575e; }
+.catalt-wrap [hidden] { display: none !important; }

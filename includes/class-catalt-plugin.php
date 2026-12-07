@@ -51,6 +51,12 @@ class Catalt_Plugin {
 		return wp_parse_args( (array) get_option( self::OPTION, array() ), self::defaults() );
 	}
 
+	/** True once the site has an API key (from the one-click start or pasted in Settings). */
+	public static function has_key() {
+		$settings = self::settings();
+		return '' !== trim( (string) $settings['api_key'] );
+	}
+
 	/** Language sent to the service: the explicit setting, else the site locale (es_* -> es, anything else -> en). */
 	public static function language( $settings ) {
 		if ( in_array( $settings['lang'], array( 'en', 'es' ), true ) ) {
@@ -61,7 +67,9 @@ class Catalt_Plugin {
 
 	public static function on_upload( $attachment_id ) {
 		$settings = self::settings();
-		if ( empty( $settings['on_upload'] ) || ! wp_attachment_is_image( $attachment_id ) ) {
+		// Without a key a background job can only fail and mark the image failed, so nothing is queued until the
+		// merchant starts; images uploaded before that are picked up by "Fill missing alt text".
+		if ( empty( $settings['on_upload'] ) || '' === trim( (string) $settings['api_key'] ) || ! wp_attachment_is_image( $attachment_id ) ) {
 			return;
 		}
 		// Generate in the background so the upload itself is never slowed by the model.
@@ -88,9 +96,31 @@ class Catalt_Plugin {
 				}
 			}
 		} elseif ( ! $product_id ) {
-			$context['product_name'] = get_the_title( $attachment_id );
+			$context['product_name'] = self::meaningful_title( $attachment_id );
 		}
 		return $context;
+	}
+
+	/**
+	 * The image title, unless WordPress simply copied it from the file name ("IMG_1234", "007-coffee mug"):
+	 * a file name tells the model nothing true and leaks into the suggestion.
+	 *
+	 * @param int $attachment_id Attachment id.
+	 * @return string
+	 */
+	public static function meaningful_title( $attachment_id ) {
+		$title = trim( (string) get_the_title( $attachment_id ) );
+		$file  = (string) get_attached_file( $attachment_id );
+		$stem  = '' === $file ? '' : pathinfo( $file, PATHINFO_FILENAME );
+		$norm  = function ( $text ) {
+			return preg_replace( '/[^a-z0-9]+/', '', strtolower( remove_accents( (string) $text ) ) );
+		};
+		$t = $norm( $title );
+		$f = $norm( preg_replace( '/-(scaled|rotated|e\d+|\d+x\d+)$/', '', $stem ) );
+		if ( '' === $t || ( '' !== $f && 0 === strpos( $f, $t ) ) ) {
+			return '';
+		}
+		return $title;
 	}
 
 	public static function product_for( $attachment_id ) {
